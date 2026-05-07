@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Shop Assistant</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #f4f7f6; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            margin: 0; 
+        }
+        .card { 
+            background: white; 
+            padding: 40px; 
+            border-radius: 16px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1); 
+            width: 100%; 
+            max-width: 450px; 
+            text-align: center; 
+        }
+        h2 { margin-top: 0; color: #2c3e50; }
+        #mic-btn { 
+            background-color: #27ae60; 
+            color: white; 
+            border: none; 
+            padding: 15px 30px; 
+            font-size: 18px; 
+            border-radius: 50px; 
+            cursor: pointer; 
+            transition: all 0.3s ease; 
+            margin-top: 20px;
+            box-shadow: 0 4px 15px rgba(39, 174, 96, 0.4);
+        }
+        #mic-btn.recording { 
+            background-color: #e74c3c; 
+            box-shadow: 0 4px 15px rgba(231, 76, 60, 0.4);
+            animation: pulse 1.5s infinite; 
+        }
+        @keyframes pulse { 
+            0% { transform: scale(1); } 
+            50% { transform: scale(1.05); } 
+            100% { transform: scale(1); } 
+        }
+        #status { margin-top: 25px; font-weight: 500; color: #7f8c8d; min-height: 40px;}
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>🛒 AI Shop Assistant</h2>
+        <p style="color: #7f8c8d;">Tap the mic and speak your transaction naturally.</p>
+        
+        <button id="mic-btn">🎙️ Start Recording</button>
+        
+        <div id="status">Waiting for input...</div>
+        
+        <div id="ledger" style="display: none; margin-top: 20px; width: 100%;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+                <tr style="background: #2c3e50; color: white; text-align: left;">
+                    <th style="padding: 12px; border-radius: 8px 0 0 0;">Customer</th>
+                    <th style="padding: 12px;">Item</th>
+                    <th style="padding: 12px;">Amount</th>
+                    <th style="padding: 12px; border-radius: 0 8px 0 0;">Type</th>
+                </tr>
+                <tr style="background: white;">
+                    <td id="td-name" style="padding: 12px; border-bottom: 1px solid #eee;">-</td>
+                    <td id="td-item" style="padding: 12px; border-bottom: 1px solid #eee;">-</td>
+                    <td id="td-amount" style="padding: 12px; border-bottom: 1px solid #eee; font-weight: bold;">-</td>
+                    <td id="td-type" style="padding: 12px; border-bottom: 1px solid #eee; font-weight: bold;">-</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Use browser's native Speech Recognition API
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const recognition = new SpeechRecognition();
+        
+        // Setting to Indian English to better capture Hindi/Hinglish accents and names
+        recognition.lang = 'en-IN'; 
+        recognition.interimResults = false;
+
+        const micBtn = document.getElementById('mic-btn');
+        const statusText = document.getElementById('status');
+        const ledgerBox = document.getElementById('ledger'); // Updated reference
+
+        micBtn.addEventListener('click', () => {
+            recognition.start();
+            micBtn.classList.add('recording');
+            micBtn.innerText = "Listening...";
+            statusText.innerText = "Speak now...";
+            ledgerBox.style.display = 'none'; // Hide the table while listening
+        });
+
+        recognition.onresult = async (event) => {
+            const transcript = event.results[0][0].transcript;
+            micBtn.classList.remove('recording');
+            micBtn.innerText = "🎙️ Start Recording";
+            
+            // Show what the browser heard
+            statusText.innerText = `You said: "${transcript}"\n\nProcessing with AI...`;
+
+            try {
+                // Send the transcribed text to our Python Flask server
+                const response = await fetch('http://127.0.0.1:5000/api/process-transaction', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: transcript })
+                });
+
+                const data = await response.json();
+                
+                // Display the structured data in the table
+                statusText.innerText = "✅ Added to Ledger!";
+                ledgerBox.style.display = 'block';
+                document.getElementById('td-name').innerText = data.customer_name || '--';
+                document.getElementById('td-item').innerText = data.item || '--';
+                document.getElementById('td-amount').innerText = '₹' + (data.amount || '0');
+
+                // Add color coding for Debit vs Credit
+                const typeCell = document.getElementById('td-type');
+                typeCell.innerText = data.transaction_type ? data.transaction_type.toUpperCase() : '--';
+                typeCell.style.color = data.transaction_type === 'credit' ? '#e74c3c' : '#27ae60'; 
+                
+            } catch (error) {
+                statusText.innerText = "❌ Error connecting to backend server.";
+                console.error(error);
+            }
+        };
+
+        recognition.onerror = (event) => {
+            micBtn.classList.remove('recording');
+            micBtn.innerText = "🎙️ Start Recording";
+            statusText.innerText = "Error recognizing speech. Please try again.";
+        };
+    </script>
+
+</body>
+</html>
